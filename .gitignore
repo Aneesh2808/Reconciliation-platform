@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environment
+.venv/
+
+# Local database (generated, not source)
+*.db
+
+# Secrets
+.env
+
+# OS
+Thumbs.db
+.DS_Store

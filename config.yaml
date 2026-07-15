@@ -1,0 +1,14 @@
+# All tunable settings live here — no magic numbers buried in code.
+
+database:
+  # SQLite now. Swap this ONE line for a Postgres URL at Phase 4.
+  url: "sqlite:///recon.db"
+
+matching:            # used from Phase 3 onward
+  amount_tolerance: 1.0 
+  day_tolerance: 2
+  name_threshold: 85
+
+paths:
+  data_dir: "data"
+  reports_dir: "reports"
