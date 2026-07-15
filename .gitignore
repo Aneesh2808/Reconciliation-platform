@@ -4,6 +4,7 @@ __pycache__/
 
 # Virtual environment
 .venv/
+ve1/
 
 # Local database (generated, not source)
 *.db
