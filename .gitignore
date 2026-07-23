@@ -14,3 +14,6 @@ ve1/
 # OS
 Thumbs.db
 .DS_Store
+
+#reports
+reports/
