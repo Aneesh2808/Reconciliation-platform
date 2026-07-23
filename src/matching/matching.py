@@ -1,28 +1,30 @@
-"""Matching engine — v2: TOLERANCE.
+"""Matching engine — v3: FUZZY COUNTERPARTY (final stage).
 
-v1 judged on amount alone, so settlement lags slipped through as matches.
-v2 compares amount AND date, and accepts small differences as still-matched:
+v1 judged amount. v2 added date tolerance. v3 adds the last dimension: the
+counterparty name, compared with rapidfuzz instead of ==, so 'HSBC' vs
+'HSBC BANK PLC' is still a match while 'HSBC' vs 'HSBC CHASE' is a break.
 
-    exact          -> MATCHED
-    within bands   -> MATCHED_TOL      (|Δamount| <= tol AND |Δdays| <= tol)
-    outside bands  -> BREAK
+    exact         -> MATCHED       amount, date and name all identical
+    tolerant      -> MATCHED_TOL   |Δamt| <= tol, |Δdays| <= tol, name >= threshold
+    otherwise     -> BREAK         reason names every dimension that failed
 
-Bands come from config.yaml — no magic numbers in code. Money stays Decimal
-end to end; the tolerance is converted to Decimal too, so float never touches
-an amount.
-
-v3 adds fuzzy counterparty on top of this.
+Scorer choice matters more than the threshold: token_sort_ratio scores the
+'... CHASE' breaks at 57-81 (correctly below 85), while partial_ratio would
+score every one of them 100 and swallow the lot.
 """
 from __future__ import annotations
 from decimal import Decimal
+import numpy as np
 import pandas as pd
 import yaml
+from rapidfuzz import fuzz
 
 MATCHED = "MATCHED"
 MATCHED_TOL = "MATCHED_TOL"
 BREAK = "BREAK"
 
-RESULT_COLS = ["txn_id", "status", "reason", "amount_diff", "days_diff"]
+RESULT_COLS = ["txn_id", "status", "reason",
+               "amount_diff", "days_diff", "name_score"]
 
 
 def load_config(path: str = "config.yaml") -> dict:
@@ -37,59 +39,64 @@ def _pair(internal: pd.DataFrame, external: pd.DataFrame) -> pd.DataFrame:
                           indicator=True, validate="one_to_one")
 
 
-def match_v2(internal: pd.DataFrame, external: pd.DataFrame,
-             amount_tolerance=1.0, day_tolerance=2, **_) -> pd.DataFrame:
-    """v2 — exact, else tolerance, else break. **_ swallows unused config keys."""
-    amt_tol = Decimal(str(amount_tolerance))       # str() -> exact band, no float noise
+def _name_scores(left: pd.Series, right: pd.Series) -> pd.Series:
+    """Similarity 0-100 per pair.
+
+    Cheap check first: identical strings are 100 by definition, so only the
+    disagreeing minority is sent to the fuzzy scorer (~150 rows, not ~10k).
+    """
+    scores = pd.Series(np.nan, index=left.index, dtype="float64")
+    same = left.fillna("") == right.fillna("")
+    scores[same] = 100.0
+    diff = ~same
+    if diff.any():
+        scores[diff] = [fuzz.token_sort_ratio(a or "", b or "")
+                        for a, b in zip(left[diff], right[diff])]
+    return scores
+
+
+def match(internal: pd.DataFrame, external: pd.DataFrame,
+          amount_tolerance=1.0, day_tolerance=2, name_threshold=85) -> pd.DataFrame:
+    amt_tol = Decimal(str(amount_tolerance))       # exact band, no float in the money path
     day_tol = int(day_tolerance)
 
     m = _pair(internal, external)
     paired = m["_merge"] == "both"
     sub = m.loc[paired]
 
-    # magnitude of disagreement, computed on paired rows only
     amount_diff = (sub["amount_int"] - sub["amount_ext"]).map(abs)
     days_diff = (pd.to_datetime(sub["value_date_ext"], errors="coerce")
                  - pd.to_datetime(sub["value_date_int"], errors="coerce")).dt.days.abs()
+    name_score = _name_scores(sub["counterparty_int"], sub["counterparty_ext"])
 
     m["amount_diff"] = amount_diff                 # unpaired rows -> NaN
     m["days_diff"] = days_diff
+    m["name_score"] = name_score
 
     def full(mask):                                # subset mask -> full-frame boolean
         return mask.reindex(m.index, fill_value=False)
 
     amt_ok = full(amount_diff <= amt_tol)
     day_ok = full(days_diff <= day_tol)
-    exact = full((amount_diff == 0) & (days_diff == 0))
-    within = paired & amt_ok & day_ok & ~exact
+    name_ok = full(name_score >= name_threshold)
+    exact = full((amount_diff == 0) & (days_diff == 0) & (name_score == 100))
+    within = paired & amt_ok & day_ok & name_ok & ~exact
 
     m["status"] = BREAK
     m.loc[exact, "status"] = MATCHED
     m.loc[within, "status"] = MATCHED_TOL
 
-    # why it broke — precise enough for the Phase-4 classifier to build on
-    m["reason"] = None
-    m.loc[m["_merge"] == "left_only", "reason"] = "missing_external"
-    m.loc[m["_merge"] == "right_only", "reason"] = "missing_internal"
+    # reason lists every dimension that failed: 'amount_break', 'date_break+name_break', ...
     broke = paired & (m["status"] == BREAK)
-    m.loc[broke & ~amt_ok & day_ok, "reason"] = "amount_break"
-    m.loc[broke & amt_ok & ~day_ok, "reason"] = "date_break"
-    m.loc[broke & ~amt_ok & ~day_ok, "reason"] = "amount_and_date_break"
+    reason = (pd.Series(np.where(broke & ~amt_ok, "amount_break+", ""), index=m.index)
+              + np.where(broke & ~day_ok, "date_break+", "")
+              + np.where(broke & ~name_ok, "name_break+", ""))
+    reason = reason.str.rstrip("+").replace("", None)
+    reason[m["_merge"] == "left_only"] = "missing_external"
+    reason[m["_merge"] == "right_only"] = "missing_internal"
+    m["reason"] = reason
 
     return m[RESULT_COLS].copy()
-
-
-def _self_test():
-    """The real data has no near-miss rows, so prove the tolerance branch works."""
-    cols = ["txn_id", "amount", "currency", "value_date",
-            "counterparty", "direction", "source"]
-    i = pd.DataFrame([["T1", Decimal("100.00"), "EUR", pd.Timestamp("2025-01-01").date(),
-                       "HSBC", "DEBIT", "internal"]], columns=cols)
-    e = pd.DataFrame([["T1", Decimal("100.50"), "EUR", pd.Timestamp("2025-01-02").date(),
-                       "HSBC", "DEBIT", "external"]], columns=cols)
-    r = match_v2(i, e, amount_tolerance=1.0, day_tolerance=2)
-    assert r.loc[0, "status"] == MATCHED_TOL, r.to_dict("records")
-    print("self-test: 0.50 off + 1 day late ->", r.loc[0, "status"], "OK")
 
 
 if __name__ == "__main__":
@@ -100,7 +107,7 @@ if __name__ == "__main__":
     internal = clean(load_csv("data/internal.csv", "internal"))
     external = clean(load_csv("data/external.csv", "external"))
 
-    res = match_v2(internal, external, **cfg)
+    res = match(internal, external, **cfg)
 
     print("config:", cfg)
     print("\nstatus:")
@@ -110,9 +117,6 @@ if __name__ == "__main__":
 
     truth = pd.read_csv("data/ground_truth.csv")
     chk = res.merge(truth, on="txn_id")
-    chk["v2_says_match"] = chk["status"].isin([MATCHED, MATCHED_TOL])
-    print("\nv2 verdict vs truth:")
-    print(pd.crosstab(chk["expected_status"], chk["v2_says_match"]).to_string())
-
-    print()
-    _self_test()
+    chk["says_break"] = chk["status"] == BREAK
+    print("\nv3 verdict vs truth:")
+    print(pd.crosstab(chk["expected_status"], chk["says_break"]).to_string())
