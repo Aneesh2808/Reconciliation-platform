@@ -1,0 +1,31 @@
+# PostgreSQL for the reconciliation platform.
+#   docker compose up -d          # brings Postgres up on localhost:5432
+#   docker compose down           # stops it (data kept in the named volume)
+#   docker compose down -v        # stops it AND wipes the volume (fresh schema next up)
+#
+# On FIRST boot (empty volume), everything in /docker-entrypoint-initdb.d runs
+# once — so sql/schema.sql creates the four tables. config.yaml's database.url
+# already points here. If you skip Docker, db.py's init_db() creates the same
+# tables from its Core metadata instead — the two are kept in step.
+
+services:
+  db:
+    image: postgres:16
+    container_name: recon-db
+    environment:
+      POSTGRES_USER: recon
+      POSTGRES_PASSWORD: recon
+      POSTGRES_DB: recon
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - recon_pgdata:/var/lib/postgresql/data
+    healthcheck:                          # `depends_on: condition: service_healthy` can wait on this
+      test: ["CMD-SHELL", "pg_isready -U recon -d recon"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  recon_pgdata:

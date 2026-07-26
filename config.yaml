@@ -1,14 +1,22 @@
-# All tunable settings live here — no magic numbers buried in code.
+# Central config — nothing downstream hard-codes a threshold or a path.
+# Swap the database url line (only that line) to point at Postgres.
 
 database:
-  # SQLite now. Swap this ONE line for a Postgres URL at Phase 4.
-  url: "sqlite:///recon.db"
-
-matching:            # used from Phase 3 onward
-  amount_tolerance: 1.0 
-  day_tolerance: 2
-  name_threshold: 85
+  # Postgres is the target for this phase (docker-compose brings it up on 5432).
+  url: "postgresql+psycopg2://recon:recon@localhost:5432/recon"
+  # Zero-setup fallback — swap this line back in to run without a server:
+  # url: "sqlite:///recon.db"
 
 paths:
   data_dir: "data"
   reports_dir: "reports"
+
+matching:                            # consumed by src/matching/matching.py
+  amount_tolerance: 1.0              # € band inside which an amount diff is still a match
+  day_tolerance: 2                   # settlement days inside which a date diff is still a match
+  name_threshold: 85                 # rapidfuzz token_sort_ratio floor for counterparty names
+
+classification:                      # consumed by src/recon/classifier.py
+  fx_rounding_pct: 0.001             # diff/amount at or below this -> fx_rounding, not a real break
+  material_amount: 10000.0           # absolute diff at or above this -> HIGH no matter how small the ratio
+  stale_days: 30                     # a settlement lag older than this stops being a lag -> HIGH
