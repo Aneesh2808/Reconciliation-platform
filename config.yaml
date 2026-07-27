@@ -20,3 +20,11 @@ classification:                      # consumed by src/recon/classifier.py
   fx_rounding_pct: 0.001             # diff/amount at or below this -> fx_rounding, not a real break
   material_amount: 10000.0           # absolute diff at or above this -> HIGH no matter how small the ratio
   stale_days: 30                     # a settlement lag older than this stops being a lag -> HIGH
+
+risk:                                # consumed by src/recon/risk_rules.py (screens the internal ledger)
+  structuring_threshold: 10000.0     # the reporting threshold launderers try to stay under
+  structuring_band: 0.90             # near-threshold window = [band*threshold, threshold) = [9000, 10000)
+  structuring_min_count: 3           # >= this many near-threshold txns to one counterparty on one day -> flag
+  velocity_max_per_day: 170          # counterparty-day count above this = burst (feed is date-only; p95 is ~159)
+  round_multiple: 1000.0             # flag amounts that are exact multiples of this...
+  round_min_amount: 10000.0          # ...only above this size (small round numbers are normal)

@@ -22,8 +22,12 @@ RUN_DATE = dt.date(2025, 1, 31)
 @pytest.fixture
 def engine(tmp_path):
     # Default: a throwaway SQLite file (fast, isolated). Set RECON_TEST_DB_URL to
-    # run the identical suite against a real backend, e.g. Postgres in CI:
-    #   RECON_TEST_DB_URL=postgresql+psycopg2://recon:recon@localhost/recon pytest
+    # run the identical suite against a real backend.
+    #
+    # WARNING: this fixture DROPS AND RECREATES every table on each test. Point
+    # RECON_TEST_DB_URL at a DEDICATED test database, never your real one:
+    #   createdb recon_test
+    #   RECON_TEST_DB_URL=postgresql+psycopg2://recon:recon@localhost/recon_test pytest
     url = os.environ.get("RECON_TEST_DB_URL")
     if url:
         eng = get_engine(url=url)

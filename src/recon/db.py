@@ -135,24 +135,26 @@ alerts = Table(
     Column("id", BigInt, primary_key=True, autoincrement=True),
     _fk(),
     Column("txn_id", Text, nullable=False),
+    Column("rule", Text),                                    # structuring | velocity | round_amount
     Column("severity", Text),
     Column("message", Text),
     Column("created_at", DateTime, nullable=False, server_default=func.now()),
 )
 
-# every table is filtered by run_id constantly; breaks also by triage fields
+# every table is filtered by run_id constantly; breaks + alerts also by triage fields
 Index("idx_transactions_run", transactions.c.run_id)
 Index("idx_breaks_run", breaks.c.run_id)
 Index("idx_breaks_severity", breaks.c.severity)
 Index("idx_breaks_status", breaks.c.status)
 Index("idx_alerts_run", alerts.c.run_id)
+Index("idx_alerts_rule", alerts.c.rule)
 
 # which DataFrame columns feed which table (order-independent, extras dropped)
 _TXN_COLS = ["txn_id", "amount", "currency", "value_date", "counterparty",
              "direction", "source", "status"]
 _BREAK_COLS = ["txn_id", "break_type", "cash_or_stock", "amount_diff", "days_diff",
                "severity", "status", "created_at"]
-_ALERT_COLS = ["txn_id", "severity", "message"]
+_ALERT_COLS = ["txn_id", "rule", "severity", "message"]
 
 
 # --- engine / config ------------------------------------------------------

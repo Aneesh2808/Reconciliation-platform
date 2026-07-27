@@ -58,14 +58,16 @@ CREATE TABLE alerts (
     id          BIGSERIAL       PRIMARY KEY,
     run_id      BIGINT          NOT NULL REFERENCES runs(run_id) ON DELETE CASCADE,
     txn_id      TEXT            NOT NULL,
+    rule        TEXT,                                -- structuring | velocity | round_amount
     severity    TEXT,
     message     TEXT,
     created_at  TIMESTAMP       NOT NULL DEFAULT now()
 );
 
--- Indexes: every table is filtered by run_id constantly; breaks also by triage fields.
+-- Indexes: every table is filtered by run_id constantly; breaks + alerts also by triage fields.
 CREATE INDEX idx_transactions_run  ON transactions (run_id);
 CREATE INDEX idx_breaks_run        ON breaks (run_id);
 CREATE INDEX idx_breaks_severity   ON breaks (severity);
 CREATE INDEX idx_breaks_status     ON breaks (status);
 CREATE INDEX idx_alerts_run        ON alerts (run_id);
+CREATE INDEX idx_alerts_rule       ON alerts (rule);
