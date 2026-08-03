@@ -82,7 +82,7 @@ On the synthetic feed (labelled ground truth), current headline numbers:
 A Power BI dashboard reads directly from PostgreSQL and shows the five KPI cards and five charts on one page. The `v_*` views in `sql/views.sql` pre-shape each visual (already filtered to the latest run), so the report needs almost no DAX. Full click-by-click build steps are in [`dashboard/POWERBI_GUIDE.md`](dashboard/POWERBI_GUIDE.md).
 
 <!-- After building, capture the page and drop it here: -->
-<!-- ![Dashboard](reports/dashboard.png) -->
+![Dashboard](reports\dashboard.png)
 
 ## Testing
 
@@ -115,3 +115,6 @@ A Power BI dashboard reads directly from PostgreSQL and shows the five KPI cards
 - **Risk Analyst** — structuring and velocity rules, transparent and threshold-driven; the false-positive rate is measured and the precision/recall trade-off is explicit — production tunes thresholds against analyst feedback.
 - **Accounting / Fund Accounting** — tolerances as a materiality control, cash-vs-stock tagging, and a full audit trail of every reconciliation run keyed by `run_id`.
 - **Fintech Engineer** — end-to-end system plus the banking domain: MT940 statements, reconciliation breaks, and basic AML controls.
+
+## Narrative
+- The AI summary is deterministic-by-construction: the model sees only pre-computed figures, a numeric guard discards any output containing a number not in the data, and a template fallback means the feature needs no API key and never breaks the build. Python owns the facts; the LLM only phrases them.

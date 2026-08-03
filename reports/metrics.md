@@ -1,6 +1,6 @@
 # Reconciliation metrics
 
-_Generated 2026-07-27 18:03 — reproducible from `make run`._
+_Generated 2026-08-02 07:56 — reproducible from `make run`._
 
 ## Headline KPIs
 | metric | value |

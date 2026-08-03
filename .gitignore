@@ -15,5 +15,9 @@ ve1/
 Thumbs.db
 .DS_Store
 
-#reports
-reports/
+# reports — publish the artifacts the README references, ignore the rest
+reports/*
+!reports/dashboard.png
+!reports/metrics.md
+!reports/scorecard.csv
+!reports/narrative.md
