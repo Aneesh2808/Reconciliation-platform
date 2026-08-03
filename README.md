@@ -79,10 +79,10 @@ On the synthetic feed (labelled ground truth), current headline numbers:
 
 ## Dashboard
 
-A Power BI dashboard reads directly from PostgreSQL and shows the five KPI cards and five charts on one page. The `v_*` views in `sql/views.sql` pre-shape each visual (already filtered to the latest run), so the report needs almost no DAX. Full click-by-click build steps are in [`dashboard/POWERBI_GUIDE.md`](dashboard/POWERBI_GUIDE.md).
+A Power BI dashboard reads directly from PostgreSQL and shows the five KPI cards and five charts on one page. The v_* views in sql/views.sql pre-shape each visual (already filtered to the latest run), so the report needs almost no DAX.
 
 <!-- After building, capture the page and drop it here: -->
-![Dashboard](reports\dashboard.png)
+![Dashboard](reports/dashboard.png)
 
 ## Testing
 
